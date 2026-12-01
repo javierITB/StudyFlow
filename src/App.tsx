@@ -1190,11 +1190,18 @@ return () => window.removeEventListener('popstate', onPopState);
           prev && prev.id === profile.id
             ? {
                 ...prev,
-                username: cloud.username,
+                username: cloud.username || prev.username || null,
                 fullName: cloud.fullName || prev.fullName,
               }
             : prev
         );
+        if (cloud.username && typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(`sf_cached_username_${profile.id}`, cloud.username);
+          } catch {
+            // ignore storage errors
+          }
+        }
         setProfileLoadedFromCloud(true);
 
         if (cloud.documents.length > 0 && !activeDocIdRef.current) {
@@ -1336,22 +1343,44 @@ return () => window.removeEventListener('popstate', onPopState);
       id: string;
       email?: string | null;
       user_metadata?: Record<string, unknown>;
-    }): UserProfile => ({
-      id: sUser.id,
-      email: sUser.email || '',
-      fullName:
-        (sUser.user_metadata?.full_name as string | undefined) ||
-        sUser.email?.split('@')[0] ||
-        'Estudiante',
-      username:
-        (sUser.user_metadata?.username as string | undefined) || null,
-    });
+    }): UserProfile => {
+      let cachedUsername: string | null = null;
+      if (typeof window !== 'undefined') {
+        try {
+          cachedUsername = window.localStorage.getItem(`sf_cached_username_${sUser.id}`);
+        } catch {
+          cachedUsername = null;
+        }
+      }
+      return {
+        id: sUser.id,
+        email: sUser.email || '',
+        fullName:
+          (sUser.user_metadata?.full_name as string | undefined) ||
+          sUser.email?.split('@')[0] ||
+          'Estudiante',
+        username:
+          (sUser.user_metadata?.username as string | undefined) || cachedUsername || null,
+      };
+    };
+
+    const mergeAuthProfile = (profile: UserProfile) => {
+      setUser((prev) =>
+        prev && prev.id === profile.id
+          ? {
+              ...profile,
+              username: profile.username || prev.username || null,
+              fullName: prev.fullName || profile.fullName,
+            }
+          : profile
+      );
+    };
 
     void supabase.auth.getSession().then(({ data }) => {
       const sUser = data.session?.user;
       if (sUser) {
         const profile = buildProfileFromUser(sUser);
-        setUser(profile);
+        mergeAuthProfile(profile);
         setAuthWelcomeOpen(false);
         // Aplicar de inmediato la apariencia en cache asociada a este usuario mientras llega la nube
         const lsCached = readCachedStudySettings(profile.id);
@@ -1375,7 +1404,7 @@ return () => window.removeEventListener('popstate', onPopState);
       const sUser = session?.user;
       if (sUser) {
         const profile = buildProfileFromUser(sUser);
-        setUser(profile);
+        mergeAuthProfile(profile);
         setAuthWelcomeOpen(false);
         const alreadyHydratedSameUser = cloudHydratedUserIdRef.current === profile.id;
         if (!alreadyHydratedSameUser || event === 'SIGNED_IN') {
@@ -2454,6 +2483,13 @@ return () => {
   const handleUpdateUsername = async (username: string) => {
     if (!user) return;
     const saved = await updateMyUsername(user.id, username);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(`sf_cached_username_${user.id}`, saved);
+      } catch {
+        // ignore storage errors
+      }
+    }
     setUser((prev) => (prev ? { ...prev, username: saved } : prev));
     notify(`Tu @usuario es ahora @${saved}`, 'success');
   };
