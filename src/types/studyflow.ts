@@ -27,6 +27,10 @@ export interface FolderRecord {
   name: string;
   color: FolderColor;
   createdAt: string;
+  ownerId?: string;
+  ownerUsername?: string | null;
+  sharedRole?: 'owner' | 'collaborator' | 'viewer';
+  shareId?: string;
 }
 
 export interface DocumentRecord {
@@ -643,6 +647,122 @@ export interface PdfDrawingRecord {
   updatedAt: string;
   userId?: string;
 }
+
+// ============================================================================
+// CARPETAS COMPARTIDAS (LECTURA + REDACCIÓN)
+// ============================================================================
+export interface FolderShareRecord {
+  id: string;
+  folderId: string;
+  ownerId: string;
+  recipientId: string;
+  role: ShareRole;
+  status: ShareStatus;
+  createdAt: string;
+  updatedAt: string;
+  folderName?: string;
+  folderColor?: FolderColor;
+  ownerProfile?: PublicProfile;
+  recipientProfile?: PublicProfile;
+}
+
+export interface FolderShareLinkRecord {
+  id: string;
+  token: string;
+  folderId: string;
+  ownerId: string;
+  role: ShareRole;
+  revoked: boolean;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface RedeemedFolderShareLinkResult {
+  status: 'owner' | 'accepted';
+  shareId?: string;
+  folderId: string;
+  folderName: string;
+  role: ShareRole | 'owner';
+}
+
+// ============================================================================
+// SISTEMA DE BACKUP DEDUPLICADO (DELTAS + CAS + PAPELERA)
+// ============================================================================
+export type BackupEntityType = 'work' | 'note' | 'document' | 'folder';
+
+export type BackupStorageMode = 'full' | 'delta' | 'blob_ref';
+
+export type BackupTriggerType = 'auto' | 'manual' | 'pre_delete' | 'restore';
+
+export type DeltaOp =
+  | ['=', number]
+  | ['-', string[]]
+  | ['+', string[]];
+
+export interface BackupBlobRecord {
+  hash: string;
+  compressedData: string;
+  rawSize: number;
+  storedSize: number;
+  mimeType: string;
+  createdAt: string;
+  refCount: number;
+}
+
+export interface EntityVersionRecord {
+  id: string;
+  entityType: BackupEntityType;
+  entityId: string;
+  entityTitle: string;
+  versionNumber: number;
+  storageMode: BackupStorageMode;
+  blobHash: string | null;
+  baseVersionId: string | null;
+  deltaOps: DeltaOp[] | null;
+  rawSize: number;
+  storedSize: number;
+  contentHash: string;
+  metadata: Record<string, unknown>;
+  trigger: BackupTriggerType;
+  createdAt: string;
+}
+
+export interface BackupTrashRecord {
+  id: string;
+  entityType: BackupEntityType;
+  entityId: string;
+  title: string;
+  payload: Record<string, unknown>;
+  blobHash: string | null;
+  rawSize: number;
+  deletedAt: string;
+  expiresAt: string;
+}
+
+export interface BackupStorageStats {
+  totalVersions: number;
+  uniqueBlobs: number;
+  rawTotalBytes: number;
+  storedTotalBytes: number;
+  savedBytes: number;
+  savingsPercent: number;
+  trashCount: number;
+  lastBackupAt: string | null;
+}
+
+export interface PortableBackupBundle {
+  format: 'studyflow-backup-v1';
+  exportedAt: string;
+  integrityHash: string;
+  stats: BackupStorageStats;
+  folders: FolderRecord[];
+  works: StudyWorkDraft[];
+  notes: StickyNoteRecord[];
+  tasks: TaskRecord[];
+  documentsMeta: Array<Omit<DocumentRecord, 'data'>>;
+  blobs: Record<string, { compressedData: string; rawSize: number; mimeType: string }>;
+}
+
 
 
 

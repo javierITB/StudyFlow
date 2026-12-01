@@ -35,6 +35,7 @@ import { RouteTimeline } from './RouteTimeline';
 
 interface DocumentSidebarProps {
   folders: FolderRecord[];
+  sharedFolders?: FolderRecord[];
   documents: DocumentRecord[];
   sharedDocuments?: DocumentRecord[];
   activeDocId: string | null;
@@ -45,6 +46,7 @@ interface DocumentSidebarProps {
   activeRouteStepId: string | null;
   onCreateFolder: (name: string, color: FolderColor) => Promise<void>;
   onDeleteFolder: (folder: FolderRecord) => void;
+  onShareFolder?: (folder: FolderRecord) => void;
   onUploadFiles: (files: FileList, targetFolderId?: string | null) => Promise<void>;
   onOpenDocument: (docId: string) => void;
   onMoveDocumentToFolder: (docId: string, folderId: string | null) => Promise<void>;
@@ -77,6 +79,7 @@ function formatAcademicTime(pages: number, speedMinPerPage: number): string {
 
 export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
   folders,
+  sharedFolders = [],
   documents,
   sharedDocuments = [],
   activeDocId,
@@ -87,6 +90,7 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
   activeRouteStepId,
   onCreateFolder,
   onDeleteFolder,
+  onShareFolder,
   onUploadFiles,
   onOpenDocument,
   onMoveDocumentToFolder,
@@ -663,6 +667,19 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                             >
                               + Subir
                             </button>
+                            {onShareFolder && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onShareFolder(folder);
+                                }}
+                                title={`Compartir carpeta "${folder.name}"`}
+                                className="p-1 rounded text-slate-400 hover:text-indigo-300 hover:bg-slate-900/70 opacity-100 lg:opacity-0 lg:group-hover/folder:opacity-100 transition-opacity"
+                              >
+                                <Share2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={(e) => {
@@ -781,6 +798,86 @@ export const DocumentSidebar: React.FC<DocumentSidebarProps> = ({
                         </div>
                       )}
                     </div>
+                  </div>
+                )}
+
+                {/* Carpetas compartidas conmigo */}
+                {sharedFolders.length > 0 && (
+                  <div className="space-y-2.5">
+                    {sharedFolders.map((sFolder) => {
+                      const sDocs = sharedDocuments.filter((d) => d.folderId === sFolder.id);
+                      const isCollapsed = Boolean(collapsedFolders[`shared_folder_${sFolder.id}`]);
+                      return (
+                        <div
+                          key={`shared_folder_${sFolder.id}`}
+                          onDragOver={(e) => {
+                            if (sFolder.sharedRole === 'collaborator') {
+                              e.preventDefault();
+                              setDragOverFolderId(sFolder.id);
+                            }
+                          }}
+                          onDragLeave={() => setDragOverFolderId(null)}
+                          onDrop={(e) => {
+                            if (sFolder.sharedRole === 'collaborator') {
+                              void handleFolderDrop(e, sFolder.id);
+                            }
+                          }}
+                          className="rounded-xl border border-emerald-500/35 bg-emerald-950/15 overflow-hidden"
+                        >
+                          <div
+                            onClick={() => toggleFolderExpanded(`shared_folder_${sFolder.id}`)}
+                            className="p-2.5 flex items-center justify-between gap-2 cursor-pointer select-none hover:bg-white/[0.02]"
+                          >
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                              {isCollapsed ? (
+                                <ChevronRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              )}
+                              <FolderOpen className="w-4 h-4 text-emerald-400 shrink-0" />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs font-bold text-white truncate">
+                                    {sFolder.name}
+                                  </span>
+                                  <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-semibold">
+                                    Compartida
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-emerald-300/80 truncate">
+                                  De @{sFolder.ownerUsername || 'colega'} • {sDocs.length}{' '}
+                                  {sDocs.length === 1 ? 'archivo' : 'archivos'}
+                                </div>
+                              </div>
+                            </div>
+                            {sFolder.sharedRole === 'collaborator' && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  triggerUploadIntoFolder(sFolder.id);
+                                }}
+                                title={`Subir archivos en carpeta compartida "${sFolder.name}"`}
+                                className="px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[10px] text-emerald-200"
+                              >
+                                + Subir
+                              </button>
+                            )}
+                          </div>
+                          {!isCollapsed && (
+                            <div className="px-2.5 pb-2.5 pt-1 bg-slate-950/45 border-t border-emerald-500/20 space-y-1.5">
+                              {sDocs.length === 0 ? (
+                                <div className="py-2 text-center text-[11px] text-slate-500">
+                                  Carpeta compartida vacía
+                                </div>
+                              ) : (
+                                sDocs.map((sDoc) => renderDocumentLeaf(sDoc))
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 

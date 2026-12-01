@@ -116,8 +116,22 @@ import { UsernameOnboardingModal } from './components/UsernameOnboardingModal';
 import { NotificationsBell } from './components/NotificationsBell';
 import { FriendsAndSharesModal } from './components/FriendsAndSharesModal';
 import { ShareDocumentModal } from './components/ShareDocumentModal';
+import { ShareFolderModal } from './components/ShareFolderModal';
 import { ShareWorkModal } from './components/writer/ShareWorkModal';
 import { FeedbackModal } from './components/FeedbackModal';
+import { BackupCenterModal } from './components/BackupCenterModal';
+import {
+  extractFolderShareTokenFromSearch,
+  fetchIncomingFolderShares,
+  fetchSharedFoldersWithMe,
+  redeemFolderShareLink,
+  removeFolderShare,
+  updateFolderShareStatusOrRole,
+} from './lib/folderSharing';
+import {
+  moveToTrash,
+  recordEntityVersion,
+} from './lib/backupEngine';
 import {
   acceptCollaborativeWork,
   acceptDocumentCopy,
@@ -161,6 +175,7 @@ interface WorkspaceShellProps {
   currentModule: AppModule;
   setCurrentModule: (m: AppModule) => void;
   folders: FolderRecord[];
+  sharedFolders?: FolderRecord[];
   documents: DocumentRecord[];
   sharedDocuments: DocumentRecord[];
   collaboratorsPresence: CollaboratorPresence[];
@@ -168,6 +183,7 @@ interface WorkspaceShellProps {
   occlusions: DocumentOcclusionRecord[];
   tasks: TaskRecord[];
   works: StudyWorkDraft[];
+  sharedFolderWorks?: StudyWorkDraft[];
   studySettings: StudySettings;
   planState: PersistedPlanState;
   planResult: StudyPlanResult;
@@ -180,8 +196,10 @@ interface WorkspaceShellProps {
   syncStatus: 'local' | 'synced' | 'syncing' | 'error';
   onOpenAccountModal: () => void;
   onOpenFeedbackModal?: () => void;
+  onOpenBackupCenter?: () => void;
   onOpenFriendsModal: () => void;
   onShareDocument: (doc: DocumentRecord) => void;
+  onShareFolder?: (folder: FolderRecord) => void;
   onShareWork?: (work: StudyWorkDraft) => void;
   friendships?: FriendshipRecord[];
   notificationsSlot?: React.ReactNode;
@@ -255,6 +273,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   currentModule,
   setCurrentModule,
   folders,
+  sharedFolders = [],
   documents,
   sharedDocuments,
   collaboratorsPresence,
@@ -262,6 +281,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   occlusions,
   tasks,
   works,
+  sharedFolderWorks = [],
   studySettings,
   planState,
   planResult,
@@ -274,8 +294,10 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   syncStatus,
   onOpenAccountModal,
   onOpenFeedbackModal,
+  onOpenBackupCenter,
   onOpenFriendsModal,
   onShareDocument,
+  onShareFolder,
   onShareWork,
   friendships = [],
   notificationsSlot,
@@ -374,8 +396,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     : 'Modo Local';
 
   const layoutStyle = studySettings.appearance?.layoutStyle || 'islands';
-
-  return (
+return (
     <div className="h-[100dvh] flex overflow-hidden bg-slate-950 text-slate-100 relative">
       {(currentModule === 'docs' || currentModule === 'writer') && (
         <>
@@ -395,6 +416,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             {currentModule === 'docs' ? (
               <DocumentSidebar
                 folders={folders}
+                sharedFolders={sharedFolders}
                 documents={documents}
                 sharedDocuments={sharedDocuments}
                 activeDocId={activeDocId}
@@ -405,6 +427,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                 activeRouteStepId={activeRouteStep?.id || null}
                 onCreateFolder={onCreateFolder}
                 onDeleteFolder={onDeleteFolder}
+                onShareFolder={user ? onShareFolder : undefined}
                 onUploadFiles={onUploadFiles}
                 onOpenDocument={(id) => {
                   void onOpenDocument(id);
@@ -428,6 +451,8 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               <WorksSidebar
                 works={works}
                 folders={folders}
+                sharedFolders={sharedFolders}
+                sharedWorks={sharedFolderWorks}
                 activeWorkId={activeWorkId}
                 onSelectWork={(id) => {
                   onSelectWork(id);
@@ -441,9 +466,11 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                 onDeleteWork={onDeleteWork}
                 onRenameWork={onRenameWork}
                 onShareWork={onShareWork}
+                onShareFolder={user ? onShareFolder : undefined}
                 onCreateFolder={onCreateFolder}
                 onDeleteFolder={onDeleteFolder}
                 onMoveWorkToFolder={onMoveWorkToFolder}
+                onOpenBackupCenter={onOpenBackupCenter}
                 onCloseDrawer={() => onSetSidebarOpen(false)}
                 onOpenTemplates={() => {
                   onSelectWork(null);
@@ -481,6 +508,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           onOpenAppearanceModal={onOpenAppearanceModal}
           onOpenTutorial={onOpenTutorial}
           onOpenFeedbackModal={onOpenFeedbackModal}
+          onOpenBackupCenter={onOpenBackupCenter}
           notificationsSlot={notificationsSlot}
           hideBrandOnDesktop={(currentModule === 'docs' || currentModule === 'writer') && sidebarOpen}
           layoutStyle={layoutStyle}
@@ -542,12 +570,18 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               }`}
             >
               <StudyWriter
-                works={works}
+                works={[
+                  ...works,
+                  ...sharedFolderWorks.filter((sw) => !works.some((w) => w.id === sw.id)),
+                ]}
                 activeWorkId={activeWorkId}
                 onSelectWork={onSelectWork}
                 notes={notes}
                 documents={documents}
-                folders={folders}
+                folders={[
+                  ...folders,
+                  ...sharedFolders.filter((sf) => !folders.some((f) => f.id === sf.id)),
+                ]}
                 onCreateFolder={onCreateFolder}
                 onDeleteFolder={onDeleteFolder}
                 onMoveWorkToFolder={onMoveWorkToFolder}
@@ -851,7 +885,7 @@ export const App: React.FC = () => {
       setActiveWorkId(parsed.workId);
     };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+return () => window.removeEventListener('popstate', onPopState);
   }, []);
   const [studySettings, setStudySettings] = useState<StudySettings>(
     () => readCachedStudySettings() || DEFAULT_STUDY_SETTINGS
@@ -892,16 +926,26 @@ export const App: React.FC = () => {
     'local'
   );
   const [sharedDocuments, setSharedDocuments] = useState<DocumentRecord[]>([]);
+  const [sharedFolders, setSharedFolders] = useState<FolderRecord[]>([]);
+  const [sharedFolderWorks, setSharedFolderWorks] = useState<StudyWorkDraft[]>([]);
   const [friendships, setFriendships] = useState<FriendshipRecord[]>([]);
   const [incomingShares, setIncomingShares] = useState<DocumentShareRecord[]>([]);
   const [incomingWorkShares, setIncomingWorkShares] = useState<WorkShareRecord[]>([]);
+  const [incomingFolderShares, setIncomingFolderShares] = useState<import('./types/studyflow').FolderShareRecord[]>([]);
   const [collaboratorsPresence, setCollaboratorsPresence] = useState<
     CollaboratorPresence[]
   >([]);
   const [friendsModalOpen, setFriendsModalOpen] = useState<boolean>(false);
   const [shareDocTarget, setShareDocTarget] = useState<DocumentRecord | null>(null);
+  const [shareFolderTarget, setShareFolderTarget] = useState<FolderRecord | null>(null);
   const [shareWorkTarget, setShareWorkTarget] = useState<StudyWorkDraft | null>(null);
   const [shareWorkModalOpen, setShareWorkModalOpen] = useState<boolean>(false);
+  const [backupCenterOpen, setBackupCenterOpen] = useState<boolean>(false);
+  const [backupEntityFilter, setBackupEntityFilter] = useState<{
+    type: import('./types/studyflow').BackupEntityType;
+    id: string;
+    title?: string;
+  } | null>(null);
   const collabHandleRef = useRef<{
     updatePage: (page: number) => void;
     unsubscribe: () => void;
@@ -1070,16 +1114,34 @@ export const App: React.FC = () => {
 
   const refreshSocialData = useCallback(async (userId: string) => {
     try {
-      const [fr, sh, sDocs, wShares, sWorks] = await Promise.all([
+      const [fr, sh, sDocs, wShares, sWorks, fShares, fSharedData] = await Promise.all([
         fetchFriendships(userId),
         fetchIncomingShares(userId),
         fetchSharedDocumentsWithMe(userId),
         fetchIncomingWorkShares(userId),
         fetchSharedWorksWithMe(userId),
+        fetchIncomingFolderShares(userId).catch(() => []),
+        fetchSharedFoldersWithMe(userId).catch(() => ({
+          folders: [],
+          documents: [],
+          works: [],
+        })),
       ]);
       setFriendships(fr);
       setIncomingShares(sh);
-      setSharedDocuments(sDocs);
+      setIncomingFolderShares(fShares);
+      setSharedFolders(fSharedData.folders);
+      setSharedFolderWorks(fSharedData.works);
+
+      // Unir documentos compartidos individuales + documentos dentro de carpetas compartidas
+      const mergedSharedDocsMap = new Map<string, DocumentRecord>();
+      for (const d of sDocs) mergedSharedDocsMap.set(d.id, d);
+      for (const fd of fSharedData.documents) {
+        if (!mergedSharedDocsMap.has(fd.id)) {
+          mergedSharedDocsMap.set(fd.id, fd);
+        }
+      }
+      setSharedDocuments(Array.from(mergedSharedDocsMap.values()));
       setIncomingWorkShares(wShares);
 
       if (sWorks.length > 0) {
@@ -1258,6 +1320,14 @@ export const App: React.FC = () => {
         cleanUrl.searchParams.delete('shareWork');
         window.history.replaceState({}, '', cleanUrl.toString());
       }
+
+      const folderShareToken = extractFolderShareTokenFromSearch(window.location.search);
+      if (folderShareToken) {
+        window.sessionStorage.setItem('sf_pending_folder_share_token', folderShareToken);
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('folderShare');
+        window.history.replaceState({}, '', cleanUrl.toString());
+      }
     }
 
     if (!isSupabaseConfigured || !supabase) return;
@@ -1292,7 +1362,8 @@ export const App: React.FC = () => {
       } else if (
         typeof window !== 'undefined' &&
         (window.sessionStorage.getItem('sf_pending_share_token') ||
-          window.sessionStorage.getItem('sf_pending_work_share_token'))
+          window.sessionStorage.getItem('sf_pending_work_share_token') ||
+          window.sessionStorage.getItem('sf_pending_folder_share_token'))
       ) {
         setAuthWelcomeOpen(false);
         setAccountModalOpen(true);
@@ -1322,8 +1393,7 @@ export const App: React.FC = () => {
         setSyncStatus('local');
       }
     });
-
-    return () => {
+return () => {
       listener.subscription.unsubscribe();
     };
   }, [hydrateFromLocal, hydrateFromCloud, notify]);
@@ -1542,6 +1612,12 @@ export const App: React.FC = () => {
             void dbPut('documents', baseDoc).catch((err) =>
               console.warn('No se pudo cachear en IndexedDB:', err)
             );
+            void recordEntityVersion({
+              entityType: 'document',
+              entity: baseDoc,
+              trigger: 'auto',
+              userId: userRef.current?.id,
+            }).catch(() => {});
 
             newDocIds.push(docId);
             lastCreatedId = docId;
@@ -1605,6 +1681,13 @@ export const App: React.FC = () => {
         confirmLabel: 'Eliminar',
         danger: true,
         onConfirm: async () => {
+          void moveToTrash({
+            entityType: 'folder',
+            entityId: folder.id,
+            title: folder.name,
+            payload: folder as unknown as Record<string, unknown>,
+            userId: userRef.current?.id,
+          }).catch(() => {});
           await dbDelete('folders', folder.id);
           setFolders((prev) => prev.filter((f) => f.id !== folder.id));
 
@@ -1671,6 +1754,21 @@ export const App: React.FC = () => {
         confirmLabel: 'Eliminar',
         danger: true,
         onConfirm: async () => {
+          const { data: _docBytes, ...docMetaOnly } = doc;
+          void recordEntityVersion({
+            entityType: 'document',
+            entity: doc,
+            trigger: 'pre_delete',
+            userId: userRef.current?.id,
+          }).catch(() => {});
+          void moveToTrash({
+            entityType: 'document',
+            entityId: doc.id,
+            title: doc.name,
+            payload: docMetaOnly as unknown as Record<string, unknown>,
+            rawSize: doc.size,
+            userId: userRef.current?.id,
+          }).catch(() => {});
           await dbDelete('documents', doc.id);
           const docNotes = notes.filter((n) => n.docId === doc.id);
           for (const n of docNotes) {
@@ -1747,12 +1845,22 @@ export const App: React.FC = () => {
 
   const handleDeleteNote = useCallback(
     async (noteId: string) => {
+      const existingNote = notes.find((n) => n.id === noteId);
+      if (existingNote) {
+        void moveToTrash({
+          entityType: 'note',
+          entityId: noteId,
+          title: (existingNote.content || '').slice(0, 60) || 'Nota',
+          payload: existingNote as unknown as Record<string, unknown>,
+          userId: userRef.current?.id,
+        }).catch(() => {});
+      }
       await dbDelete('notes', noteId);
       setNotes((prev) => prev.filter((n) => n.id !== noteId));
       void runCloudMutation((uid) => cloudDeleteNote(uid, noteId));
-      notify('Nota eliminada', 'info');
+      notify('Nota movida a papelera', 'info');
     },
-    [notify, runCloudMutation]
+    [notes, notify, runCloudMutation]
   );
 
   const handleCreateOcclusion = useCallback(
@@ -2079,6 +2187,12 @@ export const App: React.FC = () => {
       const timer = setTimeout(() => {
         workSyncTimersRef.current.delete(work.id);
         const currentUser = userRef.current;
+        void recordEntityVersion({
+          entityType: 'work',
+          entity: work,
+          trigger: 'auto',
+          userId: currentUser?.id,
+        }).catch(() => {});
         if (currentUser && isSupabaseConfigured) {
           void cloudUpsertWork(currentUser.id, work).catch((err) => {
             console.warn('[StudyFlow] Error sincronizando borrador con la nube:', err);
@@ -2142,6 +2256,21 @@ export const App: React.FC = () => {
         workSyncTimersRef.current.delete(id);
       }
       const target = works.find((w) => w.id === id);
+      if (target && !target.isShared) {
+        void recordEntityVersion({
+          entityType: 'work',
+          entity: target,
+          trigger: 'pre_delete',
+          userId: userRef.current?.id,
+        }).catch(() => {});
+        void moveToTrash({
+          entityType: 'work',
+          entityId: id,
+          title: target.title || 'Trabajo sin título',
+          payload: target as unknown as Record<string, unknown>,
+          userId: userRef.current?.id,
+        }).catch(() => {});
+      }
       setWorks((prev) => prev.filter((w) => w.id !== id));
       void dbDelete('works', id).catch(() => {});
       if (userRef.current && isSupabaseConfigured) {
@@ -3102,6 +3231,27 @@ export const App: React.FC = () => {
         }
       })();
     }
+
+    // 3. Enlace de carpeta compartida (?folderShare=TOKEN)
+    const pendingFolderToken = window.sessionStorage.getItem('sf_pending_folder_share_token');
+    if (pendingFolderToken) {
+      window.sessionStorage.removeItem('sf_pending_folder_share_token');
+      void (async () => {
+        try {
+          const result = await redeemFolderShareLink(pendingFolderToken);
+          await refreshSocialData(user.id);
+          notify(
+            `Te uniste a la carpeta compartida "${result.folderName}"`,
+            'success'
+          );
+        } catch (err) {
+          notify(
+            formatErrorMessageEs(err, 'No se pudo abrir la carpeta compartida'),
+            'warning'
+          );
+        }
+      })();
+    }
   }, [user?.id, profileLoadedFromCloud, refreshSocialData, handleOpenDocument, notify]);
 
   // Suscripción Realtime de notas y presencia para el documento activo
@@ -3142,14 +3292,140 @@ export const App: React.FC = () => {
     });
 
     collabHandleRef.current = handle;
-
-    return () => {
+return () => {
       handle.unsubscribe();
       if (collabHandleRef.current === handle) {
         collabHandleRef.current = null;
       }
     };
   }, [user?.id, user?.username, user?.fullName, activeDocId]);
+
+  const handleRestoreWorkVersion = useCallback(
+    async (workId: string, restored: Partial<StudyWorkDraft>) => {
+      const existing = works.find((w) => w.id === workId);
+      const now = new Date().toISOString();
+      const nextWork: StudyWorkDraft = {
+        id: workId,
+        title: restored.title || existing?.title || 'Trabajo restaurado',
+        contentHtml: restored.contentHtml ?? existing?.contentHtml ?? '<p></p>',
+        contentText: restored.contentText ?? existing?.contentText ?? '',
+        wordCount: Number(restored.wordCount ?? existing?.wordCount ?? 0),
+        targetWordCount: restored.targetWordCount ?? existing?.targetWordCount ?? null,
+        tags: restored.tags ?? existing?.tags ?? [],
+        paperSize: restored.paperSize ?? existing?.paperSize ?? 'letter',
+        folderId: restored.folderId ?? existing?.folderId ?? null,
+        linkedDocId: restored.linkedDocId ?? existing?.linkedDocId ?? null,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+      };
+      await dbPut('works', nextWork);
+      setWorks((prev) => {
+        const exists = prev.some((w) => w.id === workId);
+        return exists ? prev.map((w) => (w.id === workId ? nextWork : w)) : [nextWork, ...prev];
+      });
+      void runCloudMutation((uid) => cloudUpsertWork(uid, nextWork));
+    },
+    [works, runCloudMutation]
+  );
+
+  const handleRestoreNoteVersion = useCallback(
+    async (noteId: string, restored: Partial<StickyNoteRecord>) => {
+      const existing = notes.find((n) => n.id === noteId);
+      const nextNote: StickyNoteRecord = {
+        ...(existing || {
+          id: noteId,
+          docId: null,
+          page: null,
+          xRatio: null,
+          yRatio: null,
+          content: '',
+          color: 'yellow',
+          zone: 'ideas',
+          createdAt: new Date().toISOString(),
+        }),
+        ...restored,
+        id: noteId,
+      };
+      await dbPut('notes', nextNote);
+      setNotes((prev) => {
+        const exists = prev.some((n) => n.id === noteId);
+        return exists ? prev.map((n) => (n.id === noteId ? nextNote : n)) : [...prev, nextNote];
+      });
+      void runCloudMutation((uid) => cloudUpsertNote(uid, nextNote));
+    },
+    [notes, runCloudMutation]
+  );
+
+  const handleRestoreFromTrash = useCallback(
+    async (item: import('./types/studyflow').BackupTrashRecord) => {
+      if (item.entityType === 'work') {
+        const w = item.payload as unknown as StudyWorkDraft;
+        await dbPut('works', w);
+        setWorks((prev) => [w, ...prev.filter((x) => x.id !== w.id)]);
+        void runCloudMutation((uid) => cloudUpsertWork(uid, w));
+      } else if (item.entityType === 'note') {
+        const n = item.payload as unknown as StickyNoteRecord;
+        await dbPut('notes', n);
+        setNotes((prev) => [...prev.filter((x) => x.id !== n.id), n]);
+        void runCloudMutation((uid) => cloudUpsertNote(uid, n));
+      } else if (item.entityType === 'folder') {
+        const f = item.payload as unknown as FolderRecord;
+        await dbPut('folders', f);
+        setFolders((prev) => [...prev.filter((x) => x.id !== f.id), f]);
+        void runCloudMutation((uid) => cloudUpsertFolder(uid, f));
+      } else if (item.entityType === 'document') {
+        const d = item.payload as unknown as DocumentRecord;
+        await dbPut('documents', d);
+        setDocuments((prev) => [...prev.filter((x) => x.id !== d.id), d]);
+        void runCloudMutation((uid) => cloudUpsertDocument(uid, d));
+      }
+    },
+    [runCloudMutation]
+  );
+
+  const handleImportPortableBundle = useCallback(
+    async (bundle: import('./types/studyflow').PortableBackupBundle) => {
+      for (const f of bundle.folders || []) {
+        await dbPut('folders', f);
+      }
+      for (const w of bundle.works || []) {
+        await dbPut('works', w);
+        void runCloudMutation((uid) => cloudUpsertWork(uid, w));
+      }
+      for (const n of bundle.notes || []) {
+        await dbPut('notes', n);
+        void runCloudMutation((uid) => cloudUpsertNote(uid, n));
+      }
+      for (const t of bundle.tasks || []) {
+        await dbPut('tasks', t);
+        void runCloudMutation((uid) => cloudUpsertTask(uid, t));
+      }
+      await hydrateFromLocal();
+    },
+    [hydrateFromLocal, runCloudMutation]
+  );
+
+  const handleAcceptFolderShare = useCallback(
+    async (share: import('./types/studyflow').FolderShareRecord) => {
+      await updateFolderShareStatusOrRole(share.id, { status: 'accepted' });
+      if (user) {
+        await refreshSocialData(user.id);
+      }
+      notify(`Carpeta "${share.folderName || 'Compartida'}" agregada`, 'success');
+    },
+    [user, refreshSocialData, notify]
+  );
+
+  const handleDismissOrLeaveFolderShare = useCallback(
+    async (shareId: string) => {
+      await removeFolderShare(shareId);
+      if (user) {
+        await refreshSocialData(user.id);
+      }
+      notify('Invitación de carpeta descartada', 'info');
+    },
+    [user, refreshSocialData, notify]
+  );
 
   return (
     <TimerProvider
@@ -3168,6 +3444,7 @@ export const App: React.FC = () => {
         currentModule={currentModule}
         setCurrentModule={setCurrentModule}
         folders={folders}
+        sharedFolders={sharedFolders}
         documents={documents}
         sharedDocuments={sharedDocuments}
         collaboratorsPresence={collaboratorsPresence}
@@ -3175,6 +3452,7 @@ export const App: React.FC = () => {
         occlusions={occlusions}
         tasks={tasks}
         works={works}
+        sharedFolderWorks={sharedFolderWorks}
         studySettings={studySettings}
         planState={planState}
         planResult={planResult}
@@ -3187,8 +3465,13 @@ export const App: React.FC = () => {
         syncStatus={syncStatus}
         onOpenAccountModal={() => setAccountModalOpen(true)}
         onOpenFeedbackModal={() => setFeedbackModalOpen(true)}
+        onOpenBackupCenter={() => {
+          setBackupEntityFilter(null);
+          setBackupCenterOpen(true);
+        }}
         onOpenFriendsModal={() => setFriendsModalOpen(true)}
         onShareDocument={(doc) => setShareDocTarget(doc)}
+        onShareFolder={(folder) => setShareFolderTarget(folder)}
         onShareWork={(work) => {
           setShareWorkTarget(work);
           setShareWorkModalOpen(true);
@@ -3317,7 +3600,10 @@ export const App: React.FC = () => {
         friendships={friendships}
         incomingShares={incomingShares}
         incomingWorkShares={incomingWorkShares}
+        incomingFolderShares={incomingFolderShares}
         folders={folders}
+        onAcceptFolderShare={handleAcceptFolderShare}
+        onDismissOrLeaveFolderShare={handleDismissOrLeaveFolderShare}
         onClose={() => setFriendsModalOpen(false)}
         onSendFriendRequest={handleSendFriendRequest}
         onAcceptFriend={handleAcceptFriend}
@@ -3339,6 +3625,33 @@ export const App: React.FC = () => {
         friendships={friendships}
         onClose={() => setShareDocTarget(null)}
         onOpenFriendsModal={() => setFriendsModalOpen(true)}
+        onNotify={notify}
+      />
+
+      <ShareFolderModal
+        open={Boolean(shareFolderTarget)}
+        folder={shareFolderTarget}
+        user={user}
+        friendships={friendships}
+        onClose={() => setShareFolderTarget(null)}
+        onOpenFriendsModal={() => setFriendsModalOpen(true)}
+        onNotify={notify}
+      />
+
+      <BackupCenterModal
+        open={backupCenterOpen}
+        onClose={() => setBackupCenterOpen(false)}
+        initialEntityFilter={backupEntityFilter}
+        userId={user?.id || null}
+        works={works}
+        documents={documents}
+        notes={notes}
+        folders={folders}
+        tasks={tasks}
+        onRestoreWorkVersion={handleRestoreWorkVersion}
+        onRestoreNoteVersion={handleRestoreNoteVersion}
+        onRestoreFromTrash={handleRestoreFromTrash}
+        onImportPortableBundle={handleImportPortableBundle}
         onNotify={notify}
       />
 

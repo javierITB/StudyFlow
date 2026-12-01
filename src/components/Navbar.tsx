@@ -16,6 +16,7 @@ import {
   Pause,
   PenTool,
   Play,
+  ShieldCheck,
   Square,
   Users,
   Volume2,
@@ -52,6 +53,7 @@ interface NavbarProps {
   onOpenAppearanceModal: () => void;
   onOpenTutorial: () => void;
   onOpenFeedbackModal?: () => void;
+  onOpenBackupCenter?: () => void;
   notificationsSlot?: React.ReactNode;
   hideBrandOnDesktop?: boolean;
   layoutStyle?: LayoutStyleId;
@@ -73,6 +75,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAppearanceModal,
   onOpenTutorial,
   onOpenFeedbackModal,
+  onOpenBackupCenter,
   notificationsSlot,
   hideBrandOnDesktop = false,
   layoutStyle = 'islands',
@@ -254,12 +257,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   // MODO ISLAS DINÁMICAS (Por defecto)
   if (layoutStyle === 'islands') {
     return (
-      <header className="pointer-events-none absolute top-2 sm:top-2.5 inset-x-0 px-2 sm:px-3.5 z-40 flex items-center justify-between gap-2 select-none">
-        {/* Isla izquierda: Marca + botón reabrir panel (solo cuando no está fijo en desktop) */}
-        <div className="flex items-center gap-1.5 flex-1 min-w-0">
+      <header className="pointer-events-none absolute top-2 sm:top-2.5 inset-x-0 px-2 sm:px-3.5 z-40 flex items-center justify-between gap-1.5 sm:gap-2 select-none">
+        {/* Isla izquierda: Marca + botón reabrir panel */}
+        <div className="flex items-center gap-1.5 flex-shrink-0 xl:flex-1 xl:min-w-0">
           <div
-            className={`pointer-events-auto flex items-center gap-1.5 rounded-2xl bg-slate-900/85 backdrop-blur-xl border border-indigo-500/30 shadow-xl px-2 py-1 ${
-              hideBrandOnDesktop ? 'lg:hidden' : ''
+            className={`pointer-events-auto flex items-center gap-1.5 rounded-2xl bg-slate-900/85 backdrop-blur-xl border border-indigo-500/30 shadow-xl px-1.5 sm:px-2 py-1 ${
+              hideBrandOnDesktop && !showOpenSidebarButton ? 'lg:hidden' : ''
             }`}
           >
             {showOpenSidebarButton && onOpenSidebar && (
@@ -276,7 +279,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center shadow-md shadow-indigo-600/30 flex-shrink-0">
               <BookOpen className="w-3.5 h-3.5 text-white" />
             </div>
-            <span className="hidden sm:inline text-xs font-bold tracking-tight text-white pr-1 whitespace-nowrap">
+            <span className="hidden xl:inline text-xs font-bold tracking-tight text-white pr-1 whitespace-nowrap">
               StudyFlexConnect
             </span>
           </div>
@@ -317,7 +320,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Burbuja derecha estilo Dynamic Island (compactable) */}
         <div className="flex items-center justify-end flex-1 min-w-0">
-          <div className="pointer-events-auto flex items-center gap-1 rounded-2xl bg-slate-900/85 backdrop-blur-xl border border-indigo-500/30 shadow-xl p-1 text-xs max-w-full">
+          <div className="pointer-events-auto flex items-center gap-0.5 sm:gap-1 rounded-2xl bg-slate-900/85 backdrop-blur-xl border border-indigo-500/30 shadow-xl p-1 text-xs max-w-full overflow-x-auto no-scrollbar">
             {/* Temporizador rápido y Selector de estrategia */}
             {renderTimerControl(true)}
 
@@ -328,7 +331,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onClick={onOpenTutorial}
                   title="Tutorial rápido de StudyFlow"
                   aria-label="Tutorial rápido de StudyFlow"
-                  className="p-1.5 rounded-xl bg-slate-800/80 hover:bg-indigo-500/20 border border-slate-700/70 hover:border-indigo-400/50 text-slate-200 transition-colors"
+                  className="p-1.5 rounded-xl bg-slate-800/80 hover:bg-indigo-500/20 border border-slate-700/70 hover:border-indigo-400/50 text-slate-200 transition-colors flex-shrink-0"
                 >
                   <HelpCircle className="w-3.5 h-3.5 text-indigo-400" />
                 </button>
@@ -338,7 +341,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onClick={onOpenAppearanceModal}
                   title="Personalizar tema, estilo de interfaz y fondo"
                   aria-label="Personalizar tema"
-                  className="p-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/40 text-indigo-200 transition-colors"
+                  className="p-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/40 text-indigo-200 transition-colors flex-shrink-0"
                 >
                   <Palette className="w-3.5 h-3.5 text-indigo-400" />
                 </button>
@@ -349,7 +352,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onClick={onOpenFeedbackModal}
                     title="Buzón de sugerencias y opiniones al administrador"
                     aria-label="Buzón de sugerencias"
-                    className="p-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-200 transition-colors"
+                    className="p-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-200 transition-colors flex-shrink-0"
                   >
                     <MessageSquarePlus className="w-3.5 h-3.5 text-emerald-400" />
                   </button>
@@ -383,6 +386,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <VolumeX className="w-3.5 h-3.5 text-slate-500" />
                   )}
                 </button>
+
+                {onOpenBackupCenter && (
+                  <button
+                    type="button"
+                    onClick={onOpenBackupCenter}
+                    title="Centro de Respaldo, Versiones y Papelera"
+                    aria-label="Centro de Respaldo y Versiones"
+                    className="p-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 transition-colors"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                  </button>
+                )}
 
                 <span className="w-px h-5 bg-slate-700/70 mx-0.5 hidden sm:block" />
               </>
@@ -461,7 +476,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="w-8 h-8 xl:w-9 xl:h-9 rounded-lg bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-600/30 flex-shrink-0">
           <BookOpen className="w-4 h-4 xl:w-5 xl:h-5 text-white" />
         </div>
-        <h1 className="hidden sm:flex text-sm xl:text-base font-bold tracking-tight text-white items-center gap-1.5 whitespace-nowrap">
+        <h1 className="hidden xl:flex text-sm xl:text-base font-bold tracking-tight text-white items-center gap-1.5 whitespace-nowrap">
           <span>StudyFlexConnect</span>
         </h1>
       </div>
@@ -498,7 +513,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         })}
       </nav>
 
-      <div className="flex items-center gap-1 sm:gap-1.5 text-xs flex-shrink-0 whitespace-nowrap">
+      <div className="flex items-center gap-1 sm:gap-1.5 text-xs min-w-0 overflow-x-auto no-scrollbar whitespace-nowrap">
         {renderTimerControl(false)}
 
         <button
@@ -538,6 +553,19 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="hidden xl:inline text-xs font-medium">Amigos</span>
             </button>
           </>
+        )}
+
+        {onOpenBackupCenter && (
+          <button
+            type="button"
+            onClick={onOpenBackupCenter}
+            title="Centro de Respaldo, Versiones y Papelera"
+            aria-label="Centro de Respaldo y Versiones"
+            className="flex items-center gap-1 p-1.5 xl:px-2 xl:py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 transition-colors"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span className="hidden xl:inline text-xs font-medium">Respaldo</span>
+          </button>
         )}
 
         {onOpenFeedbackModal && (

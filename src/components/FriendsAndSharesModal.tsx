@@ -15,6 +15,7 @@ import {
 import {
   DocumentShareRecord,
   FolderRecord,
+  FolderShareRecord,
   FriendshipRecord,
   PublicProfile,
   UserProfile,
@@ -29,6 +30,7 @@ interface FriendsAndSharesModalProps {
   friendships: FriendshipRecord[];
   incomingShares: DocumentShareRecord[];
   incomingWorkShares?: WorkShareRecord[];
+  incomingFolderShares?: FolderShareRecord[];
   folders: FolderRecord[];
   onClose: () => void;
   onSendFriendRequest: (addresseeId: string) => Promise<void>;
@@ -45,6 +47,8 @@ interface FriendsAndSharesModalProps {
   onAcceptCollaborativeWork?: (share: WorkShareRecord) => Promise<void>;
   onOpenSharedWork?: (workId: string) => void;
   onDismissOrLeaveWorkShare?: (shareId: string) => Promise<void>;
+  onAcceptFolderShare?: (share: FolderShareRecord) => Promise<void>;
+  onDismissOrLeaveFolderShare?: (shareId: string) => Promise<void>;
 }
 
 export const FriendsAndSharesModal: React.FC<FriendsAndSharesModalProps> = ({
@@ -53,6 +57,7 @@ export const FriendsAndSharesModal: React.FC<FriendsAndSharesModalProps> = ({
   friendships,
   incomingShares,
   incomingWorkShares = [],
+  incomingFolderShares = [],
   folders,
   onClose,
   onSendFriendRequest,
@@ -66,6 +71,8 @@ export const FriendsAndSharesModal: React.FC<FriendsAndSharesModalProps> = ({
   onAcceptCollaborativeWork,
   onOpenSharedWork,
   onDismissOrLeaveWorkShare,
+  onAcceptFolderShare,
+  onDismissOrLeaveFolderShare,
 }) => {
   const [activeTab, setActiveTab] = useState<'friends' | 'requests' | 'shares'>(
     'friends'
@@ -470,6 +477,64 @@ export const FriendsAndSharesModal: React.FC<FriendsAndSharesModalProps> = ({
 
           {activeTab === 'shares' && (
             <div className="space-y-4">
+              {/* Carpetas compartidas pendientes */}
+              {incomingFolderShares.filter((fs) => fs.status === 'pending').length > 0 && (
+                <div className="space-y-2">
+                  <div className="font-semibold text-indigo-300">
+                    Carpetas compartidas pendientes ({incomingFolderShares.filter((fs) => fs.status === 'pending').length})
+                  </div>
+                  <div className="space-y-2">
+                    {incomingFolderShares
+                      .filter((fs) => fs.status === 'pending')
+                      .map((fShare) => (
+                        <div
+                          key={fShare.id}
+                          className="p-3 rounded-xl bg-slate-950 border border-indigo-500/35 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-white truncate flex items-center gap-1.5">
+                              <FolderOpen className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                              {fShare.folderName || 'Carpeta compartida'}
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                              De @{fShare.ownerProfile?.username || 'colega'} • Rol:{' '}
+                              {fShare.role === 'collaborator' ? 'Colaborador (Lectura + Edición)' : 'Solo lectura'}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {onAcceptFolderShare && (
+                              <button
+                                type="button"
+                                disabled={busyId === fShare.id}
+                                onClick={() =>
+                                  void runAction(fShare.id, () => onAcceptFolderShare(fShare))
+                                }
+                                className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+                              >
+                                Aceptar
+                              </button>
+                            )}
+                            {onDismissOrLeaveFolderShare && (
+                              <button
+                                type="button"
+                                disabled={busyId === fShare.id}
+                                onClick={() =>
+                                  void runAction(fShare.id, () =>
+                                    onDismissOrLeaveFolderShare(fShare.id)
+                                  )
+                                }
+                                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
+                              >
+                                Rechazar
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+
               {/* Redacciones recibidas pendientes */}
               {pendingWorkShares.length > 0 && (
                 <div className="space-y-2">

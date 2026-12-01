@@ -12,7 +12,7 @@ import {
 import { DEFAULT_STUDY_SETTINGS } from './studyMethods';
 
 const DB_NAME = 'StudyFlow_Persistent_DB';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 export type StoreName =
   | 'folders'
@@ -22,7 +22,10 @@ export type StoreName =
   | 'tasks'
   | 'works'
   | 'pdf_drawings'
-  | 'settings';
+  | 'settings'
+  | 'backup_blobs'
+  | 'entity_versions'
+  | 'backup_trash';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -94,6 +97,22 @@ export function openDatabase(): Promise<IDBDatabase> {
 
       if (!db.objectStoreNames.contains('settings')) {
         db.createObjectStore('settings', { keyPath: 'key' });
+      }
+
+      if (!db.objectStoreNames.contains('backup_blobs')) {
+        db.createObjectStore('backup_blobs', { keyPath: 'hash' });
+      }
+
+      if (!db.objectStoreNames.contains('entity_versions')) {
+        const verStore = db.createObjectStore('entity_versions', { keyPath: 'id' });
+        verStore.createIndex('entityId', 'entityId', { unique: false });
+        verStore.createIndex('entityType', 'entityType', { unique: false });
+        verStore.createIndex('createdAt', 'createdAt', { unique: false });
+      }
+
+      if (!db.objectStoreNames.contains('backup_trash')) {
+        const trashStore = db.createObjectStore('backup_trash', { keyPath: 'id' });
+        trashStore.createIndex('deletedAt', 'deletedAt', { unique: false });
       }
     };
 

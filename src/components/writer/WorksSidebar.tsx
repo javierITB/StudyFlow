@@ -39,15 +39,19 @@ const FOLDER_COLORS: FolderColor[] = [
 interface WorksSidebarProps {
   works: StudyWorkDraft[];
   folders?: FolderRecord[];
+  sharedFolders?: FolderRecord[];
+  sharedWorks?: StudyWorkDraft[];
   activeWorkId: string | null;
   onSelectWork: (id: string | null) => void;
   onCreateNewWork: () => void;
   onDeleteWork: (id: string) => void;
   onRenameWork?: (id: string, newTitle: string) => void;
   onShareWork?: (work: StudyWorkDraft) => void;
+  onShareFolder?: (folder: FolderRecord) => void;
   onCreateFolder?: (name: string, color: FolderColor) => Promise<void>;
   onDeleteFolder?: (folder: FolderRecord) => void;
   onMoveWorkToFolder?: (workId: string, folderId: string | null) => Promise<void>;
+  onOpenBackupCenter?: () => void;
   onCloseDrawer?: () => void;
   onOpenTemplates: () => void;
   onOpenImportModal?: () => void;
@@ -60,15 +64,19 @@ interface WorksSidebarProps {
 export const WorksSidebar: React.FC<WorksSidebarProps> = ({
   works,
   folders = [],
+  sharedFolders = [],
+  sharedWorks = [],
   activeWorkId,
   onSelectWork,
   onCreateNewWork,
   onDeleteWork,
   onRenameWork,
   onShareWork,
+  onShareFolder,
   onCreateFolder,
   onDeleteFolder,
   onMoveWorkToFolder,
+  onOpenBackupCenter,
   onCloseDrawer,
   onOpenTemplates,
   onOpenImportModal,
@@ -654,19 +662,34 @@ export const WorksSidebar: React.FC<WorksSidebarProps> = ({
                               ({folderWorks.length})
                             </span>
                           </div>
-                          {onDeleteFolder && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onDeleteFolder(folder);
-                              }}
-                              className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-slate-800 opacity-0 group-hover:opacity-100 transition-opacity"
-                              title="Eliminar carpeta"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          )}
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {onShareFolder && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onShareFolder(folder);
+                                }}
+                                className="p-1 rounded text-slate-500 hover:text-indigo-300 hover:bg-slate-800 opacity-0 group-hover:opacity-100 transition-opacity"
+                                title="Compartir carpeta (Lectura + Redacción)"
+                              >
+                                <Share2 className="w-3 h-3" />
+                              </button>
+                            )}
+                            {onDeleteFolder && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDeleteFolder(folder);
+                                }}
+                                className="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-slate-800 opacity-0 group-hover:opacity-100 transition-opacity"
+                                title="Eliminar carpeta"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         {!isCollapsed && (
@@ -707,6 +730,59 @@ export const WorksSidebar: React.FC<WorksSidebarProps> = ({
                         </div>
                       )}
                       {rootWorks.map(renderWorkCard)}
+                    </div>
+                  )}
+
+                  {/* Carpetas compartidas conmigo (Redacciones automáticas por carpeta) */}
+                  {sharedFolders.length > 0 && (
+                    <div className="pt-2 space-y-2">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400 px-1 flex items-center gap-1">
+                        <Users className="w-3 h-3" />
+                        Carpetas Compartidas ({sharedFolders.length})
+                      </div>
+                      {sharedFolders.map((sFolder) => {
+                        const folderSharedWorks = sharedWorks.filter(
+                          (sw) => sw.folderId === sFolder.id
+                        );
+                        const isCollapsed = Boolean(collapsedFolders[`shared_${sFolder.id}`]);
+                        return (
+                          <div
+                            key={`shared_${sFolder.id}`}
+                            className="rounded-xl border border-emerald-500/35 bg-emerald-950/15 overflow-hidden"
+                          >
+                            <div
+                              onClick={() => toggleFolderExpanded(`shared_${sFolder.id}`)}
+                              className="flex items-center justify-between px-2.5 py-2 cursor-pointer"
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                {isCollapsed ? (
+                                  <ChevronRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                ) : (
+                                  <ChevronDown className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                )}
+                                <FolderOpen className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                <span className="text-xs font-semibold text-white truncate">
+                                  {sFolder.name}
+                                </span>
+                                <span className="text-[10px] font-mono text-emerald-300/80 shrink-0">
+                                  ({folderSharedWorks.length})
+                                </span>
+                              </div>
+                            </div>
+                            {!isCollapsed && (
+                              <div className="px-2 pb-2 space-y-1.5">
+                                {folderSharedWorks.length === 0 ? (
+                                  <div className="text-[10px] text-slate-500 italic px-2 py-1">
+                                    Sin redacciones en esta carpeta compartida
+                                  </div>
+                                ) : (
+                                  folderSharedWorks.map(renderWorkCard)
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </>
@@ -763,7 +839,18 @@ export const WorksSidebar: React.FC<WorksSidebarProps> = ({
 
         <div className="flex items-center justify-between text-[10px] text-slate-400 px-1">
           <span>{works.length} {works.length === 1 ? 'trabajo' : 'trabajos'}</span>
-          <span className="text-indigo-300 font-medium">{syncStatusLabel}</span>
+          {onOpenBackupCenter ? (
+            <button
+              type="button"
+              onClick={onOpenBackupCenter}
+              className="text-emerald-300 hover:text-emerald-200 font-semibold underline-offset-2 hover:underline"
+              title="Abrir Centro de Respaldo, Versiones y Papelera"
+            >
+              Respaldos y Papelera
+            </button>
+          ) : (
+            <span className="text-indigo-300 font-medium">{syncStatusLabel}</span>
+          )}
         </div>
       </div>
     </aside>
